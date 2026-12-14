@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 语法检查
+        run: python3 -m py_compile scripts/inject_style.py
+
+      - name: 插件清单校验
+        run: |
+          # marketplace.json 与 plugin.json 是 JSON，用标准库解析即可；
+          # `claude plugin validate` 需要 Claude Code 环境，CI 上跑不了。
+          python3 - <<'PY'
+          import json, pathlib
+          for path in pathlib.Path(".claude-plugin").glob("*.json"):
+              data = json.loads(path.read_text())
+              assert data.get("name"), f"{path} 缺少 name"
+              print(f"{path} OK")
+          PY
+
+      - name: 清单一致
+        run: |
+          python3 - <<'PY'
+          import json, pathlib
+          manifest = json.loads(pathlib.Path(".claude-plugin/marketplace.json").read_text())
+          plugin = json.loads(pathlib.Path(".claude-plugin/plugin.json").read_text())
+          source = manifest["plugins"][0]
+          assert source["name"] == plugin["name"], "市场条目与插件清单的名字不一致"
+          assert source["version"] == plugin["version"], "市场条目与插件清单的版本不一致"
+          assert source["source"] == "./", "本仓库是单插件仓库，source 必须是 ./"
+          print("清单一致")
+          PY
+
+      - name: 三种模式的输出符合预期
+        run: |
+          python3 - <<'PY'
+          import json, subprocess, sys
+
+          def run(*args):
+              r = subprocess.run([sys.executable, "scripts/inject_style.py", *args],
+                                 capture_output=True, text=True)
+              assert r.returncode == 0, f"{args} 退出码 {r.returncode}: {r.stderr}"
+              return r.stdout
+
+          # --print 只打印正文，不是 JSON
+          body = run("--print")
+          assert body.strip(), "--print 没有输出"
+          assert not body.lstrip().startswith("{"), "--print 不该输出 JSON"
+
+          # --inject 走 UserPromptSubmit
+          d = json.loads(run("--inject"))
+          assert d["hookSpecificOutput"]["hookEventName"] == "UserPromptSubmit"
+          assert d["hookSpecificOutput"]["additionalContext"].strip()
+
+          # --subagent 走 SubagentStart
+          d = json.loads(run("--subagent"))
+          assert d["hookSpecificOutput"]["hookEventName"] == "SubagentStart"
+          assert d["hookSpecificOutput"]["additionalContext"].strip()
+
+          # 规则正文非空，说明 output-styles/zh-natural.md 被正确读到
+          assert "破折号" in d["hookSpecificOutput"]["additionalContext"], "规则正文内容不对"
+          print("三种模式输出正确")
+          PY

@@ -1,0 +1,60 @@
+name: Bug 报告
+description: 报告 zh-natural 的问题
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 出了什么问题
+      description: 期望的行为 vs 实际的行为
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 怎么复现
+      description: 完整的操作步骤
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: 相关输出
+      description: 报错信息、`inject_style.py` 的输出、Claude Code 的 debug 日志片段
+      render: shell
+  - type: input
+    id: version
+    attributes:
+      label: Claude Code 版本
+      placeholder: claude --version
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: 操作系统
+      placeholder: macOS 15.3
+    validations:
+      required: true
+  - type: dropdown
+    id: channel
+    attributes:
+      label: 哪条通道没生效
+      description: 三条通道里出问题的是哪条
+      options:
+        - output style（主循环）
+        - UserPromptSubmit hook（每轮注入）
+        - SubagentStart hook（子 agent）
+        - 都正常，但文风还是不对
+    validations:
+      required: true
+  - type: checkboxes
+    id: context
+    attributes:
+      label: 其他
+      options:
+        - label: 我用的是 --bare 模式
+        - label: 规则是长会话跑到一半才失效的
+        - label: 规则对子 agent 没生效
